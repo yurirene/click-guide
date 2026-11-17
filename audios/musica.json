@@ -1,0 +1,25 @@
+{
+  "name": "Eterno Deus",
+  "bpm": 115,
+  "numerator": 4,
+  "denominator": 4,
+  "bars": 4,
+  "click_files": {
+    "1": "/home/yuriferreira/Downloads/click_guide_linux_prototype/click_guide_linux/audios/tempo_1.wav",
+    "2": "/home/yuriferreira/Downloads/click_guide_linux_prototype/click_guide_linux/audios/tempo_2.wav"
+  },
+  "click_pattern": [
+    "1",
+    "2",
+    "2",
+    "2"
+  ],
+  "voice_files": {
+    "intro": "/home/yuriferreira/Downloads/click_guide_linux_prototype/click_guide_linux/audios/Portugese - Intro.wav",
+    "1": "/home/yuriferreira/Downloads/click_guide_linux_prototype/click_guide_linux/audios/Portugese - 1.wav",
+    "2": "/home/yuriferreira/Downloads/click_guide_linux_prototype/click_guide_linux/audios/Portugese - 2.wav",
+    "3": "/home/yuriferreira/Downloads/click_guide_linux_prototype/click_guide_linux/audios/Portugese - 3.wav",
+    "4": "/home/yuriferreira/Downloads/click_guide_linux_prototype/click_guide_linux/audios/Portugese - 4.wav"
+  },
+  "include_intro": true
+}

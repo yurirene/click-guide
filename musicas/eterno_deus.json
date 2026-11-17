@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "name": "Nova música",
+  "bpm": 120,
+  "time_signature": "4/4",
+  "duration_minutes": 5,
+  "click_pattern": [
+    "audio_1",
+    "audio_2",
+    "audio_2",
+    "audio_2"
+  ],
+  "count_in": {
+    "enabled": true,
+    "intro_enabled": true
+  }
+}

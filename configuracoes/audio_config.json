@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "audio_files": {
+    "click_1": "audios/tempo_1.wav",
+    "click_2": "audios/tempo_2.wav",
+    "intro": "audios/Portugese - Intro.wav",
+    "count_1": "audios/Portugese - 1.wav",
+    "count_2": "audios/Portugese - 2.wav",
+    "count_3": "audios/Portugese - 3.wav",
+    "count_4": "audios/Portugese - 4.wav",
+    "count_5": "audios/Portugese - 5.wav",
+    "count_6": "audios/Portugese - 6.wav"
+  },
+  "count_map_6_8": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6"
+  ],
+  "device": {
+    "name": null,
+    "sample_rate": 44100,
+    "blocksize": 512,
+    "buffer_ms": 150
+  },
+  "midi": {
+    "port": null,
+    "mappings": {}
+  },
+  "volume": 0.85,
+  "last_playlist": "playlists/exemplo.json"
+}
