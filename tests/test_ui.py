@@ -42,6 +42,19 @@ class InterfaceTest(unittest.TestCase):
             self.assertIn("semínimas por minuto", editor.bpm_caption.get())
             app.shell.show("player")
             root.update()
+
+            app.toggle_stage()
+            root.update()
+            self.assertEqual(root.state(), "withdrawn")
+            self.assertEqual(app.stage.state(), "normal")
+            self.assertLess(app.stage.winfo_height(), 120)
+            app.player.current_name = "Noite de Paz"
+            app.stage.poll()
+            self.assertEqual(app.stage.song.get(), "Noite de Paz")
+            app.toggle_stage()
+            root.update()
+            self.assertEqual(root.state(), "normal")
+            self.assertEqual(app.stage.state(), "withdrawn")
         finally:
             app.shutdown()
 

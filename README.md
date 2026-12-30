@@ -151,10 +151,13 @@ A Intro não leva click. Cada número da contagem toca junto com o click daquela
 
 O programa não assume os códigos do M-VAVE SMC-Mixer. Em Configurações:
 
-1. Atualize as portas e conecte.
+1. Escolha a porta do aparelho. Ele conecta na hora e o mapeamento salvo para ele é restaurado.
 2. Escolha a função: volume, play, play sem intro, stop, anterior ou próxima.
-3. Clique em Aprender MIDI e mova o controle.
-4. Salve o mapeamento.
+3. Clique em Aprender MIDI e mova o controle. O comando aprendido é salvo para esse aparelho.
+
+Cada aparelho tem o próprio mapeamento, identificado pelo nome sem o número da porta, que o sistema pode mudar. Ao abrir, o programa reconecta o último aparelho usado; se ele não estiver presente, usa outro que já tenha mapeamento.
+
+Os botões podem estar em canais diferentes. São aceitos tanto os que enviam 127 ao apertar e 0 ao soltar quanto os que enviam apenas 0 a cada toque, como os de transporte do SMC-Mixer via Bluetooth.
 
 O fader de volume usa soft takeover: se a posição física não coincidir com o volume do programa, o valor é ignorado até o fader cruzar o volume atual. Isso evita um salto quando o controlador é conectado no meio da música.
 
@@ -165,6 +168,10 @@ O MIDI não altera os widgets diretamente e não é necessário para o áudio. S
 Adicionar uma música não altera o JSON dela. A playlist guarda apenas os caminhos. Eles ficam relativos à pasta do projeto quando o arquivo está dentro dela, para a pasta poder ser copiada para outro computador.
 
 Selecionar uma música, ir para a próxima ou voltar não inicia a reprodução. Play começa da contagem. Stop interrompe na hora e descarta o áudio que já estava no buffer. No fim da música o player para e não avança sozinho.
+
+## Modo Palco
+
+O botão Modo Palco (ou F11) troca a janela por uma barra compacta na parte de baixo da tela, sempre visível, com anterior, play, play sem intro, stop e próxima, além da música atual, da seguinte e do tempo. MIDI e atalhos de teclado continuam valendo, e a reprodução não é interrompida ao entrar ou sair. Arraste pelo nome da música para mudar a barra de lugar. Para voltar, use Sair, Esc ou F11.
 
 ## Exportação
 
@@ -204,6 +211,14 @@ scripts\build.bat
 ```
 
 O resultado no Windows fica em `dist\ClickGuide\ClickGuide.exe`.
+
+**Instalador do Windows** (precisa do [Inno Setup](https://jrsoftware.org/isinfo.php): `winget install --id JRSoftware.InnoSetup --scope user`):
+
+```bat
+scripts\installer.bat
+```
+
+Ele gera o pacote e cria `dist\ClickGuide-Setup-VERSAO.exe`, o único arquivo a distribuir. A versão vem de `click_guide/__init__.py`. A instalação é por usuário, em `%LOCALAPPDATA%\Programs\Click Guide`, sem pedir administrador, porque o programa grava ao lado do executável. Atualizar ou desinstalar preserva músicas, playlists, áudios e configurações. O conteúdo atual dessas pastas no projeto vai junto como dados iniciais.
 
 Os scripts instalam o PyInstaller, rodam `click_guide.spec` e copiam `audios/`, `configuracoes/`, `musicas/` e `playlists/` para ao lado do executável. Distribua a **pasta inteira** `dist/ClickGuide/` (ou `dist\ClickGuide\`), não só o binário. A pasta precisa permitir gravação (logs e configs). No macOS, se o Gatekeeper bloquear, use Abrir pelo menu de contexto.
 

@@ -26,7 +26,7 @@ from click_guide.models.time_signature import compassos_disponiveis, descricao_b
 from click_guide.paths import data_path
 from click_guide.screens import theme
 from click_guide.screens.widgets import Card, field_label, make_button, make_entry, make_option, parse_number
-from click_guide.storage.repositories import load_music, save_music, save_settings
+from click_guide.storage.repositories import load_music, music_file_name, save_music, save_settings
 
 CLICK_CHOICES = ("Áudio 1", "Áudio 2")
 TO_ID = {"Áudio 1": "audio_1", "Áudio 2": "audio_2"}
@@ -38,6 +38,7 @@ class MusicEditor(ctk.CTkFrame):
         super().__init__(parent, fg_color=theme.BG, corner_radius=0)
         self.app = app
         self.path: Path | None = None
+        self.saved_name = ""
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
@@ -245,20 +246,42 @@ class MusicEditor(ctk.CTkFrame):
         except MusicConfigError as exc:
             messagebox.showerror("Música", str(exc), parent=self)
             return
-        initial = str(self.path or data_path("musicas"))
-        target = filedialog.asksaveasfilename(
-            parent=self,
-            title="Salvar música",
-            defaultextension=".json",
-            filetypes=[("Click Guide", "*.json")],
-            initialdir=str(Path(initial).parent if Path(initial).suffix else initial),
-            initialfile=Path(initial).name if Path(initial).suffix else "musica.json",
-        )
-        if not target:
+        target = self._save_target(music)
+        if target is None:
             return
-        save_music(target, music)
-        self.path = Path(target)
+        try:
+            save_music(target, music)
+        except OSError as exc:
+            messagebox.showerror("Música", f"Não foi possível salvar {target.name}.\n{exc}", parent=self)
+            return
+        self.path = target
+        self.saved_name = music.name
         self.app.note(f"Música salva: {target}")
+
+    def _save_target(self, music: Music) -> Path | None:
+        """Arquivo de destino a partir do nome da música; None se o usuário cancelar."""
+        if self.path is not None:
+            if music.name == self.saved_name:
+                return self.path
+            create_new = messagebox.askyesnocancel(
+                "Salvar música",
+                f"O nome mudou de “{self.saved_name}” para “{music.name}”.\n\n"
+                "Sim: cria uma música nova e mantém a anterior.\n"
+                f"Não: atualiza o arquivo atual ({self.path.name}).",
+                parent=self,
+            )
+            if create_new is None:
+                return None
+            if not create_new:
+                return self.path
+        target = data_path("musicas") / music_file_name(music.name)
+        if target.exists() and not messagebox.askyesno(
+            "Salvar música",
+            f"Já existe uma música salva em {target.name}. Deseja substituir?",
+            parent=self,
+        ):
+            return None
+        return target
 
     def load(self) -> None:
         target = filedialog.askopenfilename(
@@ -278,7 +301,9 @@ class MusicEditor(ctk.CTkFrame):
         if notice:
             save_settings(self.app.settings)
             self.app.reload_samples()
-        self.path = Path(target)
+        # Arquivo do protótipo: salvar cria uma música nova e preserva o original.
+        self.path = None if parsed.legacy_audio else Path(target)
+        self.saved_name = parsed.music.name
         self.show_music(parsed.music)
         self.app.note(notice or f"Música carregada: {target}")
 

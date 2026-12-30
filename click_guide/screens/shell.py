@@ -76,6 +76,10 @@ class Shell(ctk.CTkFrame):
             wraplength=theme.SIDEBAR_WIDTH - 32,
         ).pack(anchor="w")
 
+        make_button(self.sidebar, "Modo Palco (F11)", command=app.enter_stage, kind="play_alt").pack(
+            side="bottom", fill="x", padx=theme.PAD_SM
+        )
+
         border = ctk.CTkFrame(self, width=1, fg_color=theme.SIDEBAR_BORDER, corner_radius=0)
         border.grid(row=0, column=1, sticky="ns")
 

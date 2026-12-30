@@ -17,6 +17,7 @@ from click_guide.constants import (
 from click_guide.core.devices import list_output_devices
 from click_guide.core.diagnostics import memory_rss_mb, thread_report
 from click_guide.errors import ClickGuideError, MidiError
+from click_guide.models.settings import midi_device_key
 from click_guide.paths import data_path, to_storage_path
 from click_guide.screens import theme
 from click_guide.screens.widgets import Card, field_label, make_button, make_entry, make_option
@@ -140,7 +141,8 @@ class SettingsScreen(ctk.CTkFrame):
         midi.grid(row=4, column=0, sticky="ew", pady=(0, theme.PAD_SM))
         ctk.CTkLabel(
             midi.body,
-            text="Os códigos do controlador não são fixos. Use Aprender e mova o fader ou o botão.",
+            text="Cada aparelho tem o próprio mapeamento. Ao escolher a porta, ele conecta e o mapeamento salvo volta. "
+            "Para criar ou trocar um comando, use Aprender e mova o fader ou o botão.",
             font=theme.font(12),
             text_color=theme.TEXT_SECONDARY,
             wraplength=860,
@@ -150,7 +152,12 @@ class SettingsScreen(ctk.CTkFrame):
         port_row = ctk.CTkFrame(midi.body, fg_color="transparent")
         port_row.pack(fill="x")
         self.port = tk.StringVar(value=app.settings.midi_port or "")
-        self.port_box = make_option(port_row, self.port, [app.settings.midi_port or "—"])
+        self.port_box = make_option(
+            port_row,
+            self.port,
+            [app.settings.midi_port or "—"],
+            command=lambda _value: self.connect_midi(),
+        )
         self.port_box.pack(side="left", fill="x", expand=True)
         make_button(port_row, "Portas", command=self.refresh_ports, kind="neutral").pack(side="left", padx=8)
         make_button(port_row, "Conectar", command=self.connect_midi, kind="neutral").pack(side="left")
@@ -174,6 +181,14 @@ class SettingsScreen(ctk.CTkFrame):
             wraplength=860,
         ).pack(anchor="w", pady=(theme.SPACE, 0))
 
+        self.mapping_device = tk.StringVar()
+        ctk.CTkLabel(
+            midi.body,
+            textvariable=self.mapping_device,
+            font=theme.font(13, "bold"),
+            text_color=theme.TEXT,
+            anchor="w",
+        ).pack(anchor="w", pady=(theme.SPACE, 0))
         self.mapping_text = tk.StringVar()
         self.mapping_rows = ctk.CTkFrame(midi.body, fg_color="transparent")
         self.mapping_rows.pack(fill="x", pady=(theme.SPACE, 0))
@@ -230,6 +245,7 @@ class SettingsScreen(ctk.CTkFrame):
 
     def on_show(self) -> None:
         self.refresh_devices()
+        self.refresh_ports()
         self.poll()
 
     def poll(self) -> None:
@@ -356,14 +372,16 @@ class SettingsScreen(ctk.CTkFrame):
             messagebox.showinfo("MIDI", "Escolha uma porta de entrada.", parent=self)
             return
         try:
-            self.app.midi.connect(name)
+            restored = self.app.connect_midi(name)
         except MidiError as exc:
             messagebox.showerror("MIDI", str(exc), parent=self)
             return
-        self.app.midi.set_mappings(self.app.settings.midi_mappings)
-        self.app.settings.midi_port = name
-        self.app.save_settings()
-        self.app.note(f"MIDI conectado: {name}")
+        finally:
+            self._show_mappings()
+        if restored:
+            self.app.note(f"MIDI conectado: {name}. Mapeamento restaurado ({restored} funções).")
+        else:
+            self.app.note(f"MIDI conectado: {name}. Ainda sem mapeamento: use Aprender MIDI.")
 
     def disconnect_midi(self) -> None:
         self.app.midi.disconnect()
@@ -380,17 +398,16 @@ class SettingsScreen(ctk.CTkFrame):
     def clear_mapping(self) -> None:
         function = self._learn_target.get()
         self.app.midi.clear_mapping(function)
-        self.app.settings.midi_mappings = self.app.midi.mappings()
-        self.app.save_settings()
+        self.app.save_midi_mappings()
         self._show_mappings()
 
     def save_midi(self) -> None:
-        value = self.port.get().strip()
-        self.app.settings.midi_port = None if not value or value == "—" else value
-        self.app.settings.midi_mappings = self.app.midi.mappings()
-        self.app.midi.set_mappings(self.app.settings.midi_mappings)
-        self.app.save_settings()
-        self.app.note("Mapeamento MIDI salvo.")
+        port = self.app.settings.midi_port
+        if not port:
+            messagebox.showinfo("MIDI", "Conecte um controlador antes de salvar.", parent=self)
+            return
+        self.app.save_midi_mappings()
+        self.app.note(f"Mapeamento MIDI salvo para {midi_device_key(port)}.")
 
     def _remember_audio_files(self) -> None:
         for key, variable in self.file_vars.items():
@@ -398,6 +415,8 @@ class SettingsScreen(ctk.CTkFrame):
         self.app.settings.count_map_6_8 = tuple(item.get() for item in self.map_vars)
 
     def _show_mappings(self) -> None:
+        port = self.app.settings.midi_port
+        self.mapping_device.set(f"Mapeamento de {midi_device_key(port)}" if port else "Nenhum aparelho escolhido")
         current = self.app.midi.mappings()
         lines = []
         for index, (key, label) in enumerate(MIDI_FUNCTIONS):

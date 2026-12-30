@@ -55,9 +55,10 @@ class MidiController:
         self._port = None
         self._mappings: dict[str, dict] = {}
         self._learn: str | None = None
+        self._learned = False
         self._takeover = SoftTakeover()
         self._volume = 0.85
-        self._cc_high: dict[tuple[int, int], bool] = {}
+        self._cc_last: dict[tuple[int, int], int] = {}
         self.connected = False
         self.port_name: str | None = None
         self.status = "MIDI desconectado"
@@ -79,6 +80,10 @@ class MidiController:
         if backend is None:
             raise MidiError("Instale mido e python-rtmidi para usar o controlador MIDI.")
         self.disconnect()
+        self._cc_last.clear()
+        self._takeover.reset()
+        with self._lock:
+            self._learn = None
         try:
             self._port = backend.open_input(name, callback=self._on_message)
         except Exception as exc:
@@ -96,6 +101,7 @@ class MidiController:
         self._port = None
         was = self.connected
         self.connected = False
+        self.port_name = None
         if port is not None:
             try:
                 port.close()
@@ -122,6 +128,12 @@ class MidiController:
     def mappings(self) -> dict:
         with self._lock:
             return {name: dict(spec) for name, spec in self._mappings.items()}
+
+    def take_learned(self) -> bool:
+        """Informa uma única vez que um controle novo foi aprendido e precisa ser salvo."""
+        with self._lock:
+            learned, self._learned = self._learned, False
+        return learned
 
     def start_learn(self, function: str) -> None:
         with self._lock:
@@ -158,6 +170,8 @@ class MidiController:
             return
         summary = _summarize(message)
         self.recent.append(summary)
+        # Antes do Learn: a soltura do botão recém-aprendido não pode virar um toque.
+        pressed = message.type == "control_change" and _rising(self._cc_last, message)
         with self._lock:
             learning = self._learn
             mappings = dict(self._mappings)
@@ -169,6 +183,7 @@ class MidiController:
             with self._lock:
                 self._mappings[learning] = captured
                 self._learn = None
+                self._learned = True
             self.status = f"Aprendido: {learning} ← {summary}"
             logger.info("MIDI learn %s = %s", learning, summary)
             return
@@ -184,7 +199,7 @@ class MidiController:
             if message.type == "note_on":
                 self._on_command(name, None)
                 continue
-            if message.type == "control_change" and _rising(self._cc_high, message):
+            if pressed:
                 self._on_command(name, None)
 
 def _backend():
@@ -215,12 +230,20 @@ def _matches(message, spec: dict) -> bool:
     return False
 
 
-def _rising(state: dict[tuple[int, int], bool], message) -> bool:
-    high = int(message.value) >= 64
+def _rising(state: dict[tuple[int, int], int], message) -> bool:
+    """Indica se o CC é um toque de botão e guarda o último valor do controle.
+
+    Há botões que enviam 127 ao apertar e 0 ao soltar, e outros (transporte do
+    SMC-Mixer) que enviam apenas 0 a cada toque. O 0 só conta como toque quando
+    não é a soltura de um valor anterior.
+    """
+    value = int(message.value)
     key = (int(message.channel), int(message.control))
-    previous = state.get(key, False)
-    state[key] = high
-    return high and not previous
+    previous = state.get(key, 0)
+    state[key] = value
+    if value == 0:
+        return previous == 0
+    return value >= 64 and previous < 64
 
 
 def _summarize(message) -> str:

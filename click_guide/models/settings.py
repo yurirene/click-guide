@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import sys
 from dataclasses import dataclass, field
 
 from click_guide.constants import (
@@ -20,6 +22,15 @@ from click_guide.errors import ClickGuideError
 
 class SettingsError(ClickGuideError):
     """Configuração geral inválida."""
+
+
+def midi_device_key(port: str) -> str:
+    """Nome do aparelho sem o índice da porta, que muda entre conexões.
+
+    Windows: "SMC-Mixer-bt 0" → "SMC-Mixer-bt". Linux (ALSA): "Pedal MIDI 1 20:0" → "Pedal MIDI 1".
+    """
+    suffix = r"\s+\d+$" if sys.platform == "win32" else r"\s+\d+:\d+$"
+    return re.sub(suffix, "", port.strip())
 
 
 @dataclass
@@ -44,27 +55,42 @@ class AppSettings:
     count_map_6_8: tuple[str, ...] = DEFAULT_COUNT_MAP_6_8
     device: DeviceSettings = field(default_factory=DeviceSettings)
     midi_port: str | None = None
-    midi_mappings: dict[str, dict] = field(default_factory=dict)
+    # Aparelho (ver midi_device_key) → função → controle.
+    midi_devices: dict[str, dict[str, dict]] = field(default_factory=dict)
     volume: float = 0.85
     last_playlist: str | None = "playlists/exemplo.json"
     version: int = FORMAT_VERSION_SETTINGS
 
+    def mappings_for(self, port: str | None) -> dict[str, dict]:
+        saved = self.midi_devices.get(midi_device_key(port), {}) if port else {}
+        return {name: dict(spec) for name, spec in saved.items()}
+
+    def set_mappings_for(self, port: str | None, mappings: dict[str, dict]) -> None:
+        if port:
+            self.midi_devices[midi_device_key(port)] = {name: dict(spec) for name, spec in mappings.items()}
+
+    def pick_midi_port(self, available: list[str]) -> str | None:
+        """Porta do último aparelho usado; na falta dele, outro que já tenha mapeamento."""
+        if self.midi_port in available:
+            return self.midi_port
+        last = midi_device_key(self.midi_port) if self.midi_port else None
+        for port in available:
+            if midi_device_key(port) == last:
+                return port
+        for port in available:
+            if self.midi_devices.get(midi_device_key(port)):
+                return port
+        return None
+
     def to_dict(self) -> dict:
         files = {key: self.audio_files.get(key, "") for key in SAMPLE_KEYS}
-        mappings = {}
-        for name, spec in self.midi_mappings.items():
-            if isinstance(spec, dict):
-                mappings[name] = {
-                    "type": spec.get("type"),
-                    "channel": int(spec.get("channel", 0)),
-                    "number": int(spec.get("number", 0)),
-                }
+        devices = {device: _mappings(mappings) for device, mappings in self.midi_devices.items()}
         return {
             "version": FORMAT_VERSION_SETTINGS,
             "audio_files": files,
             "count_map_6_8": list(self.count_map_6_8),
             "device": self.device.to_dict(),
-            "midi": {"port": self.midi_port, "mappings": mappings},
+            "midi": {"port": self.midi_port, "devices": devices},
             "volume": round(float(self.volume), 4),
             "last_playlist": self.last_playlist,
         }
@@ -115,11 +141,12 @@ def parse_settings(data: object) -> AppSettings:
     if isinstance(midi, dict):
         port = midi.get("port")
         settings.midi_port = str(port) if port else None
-        mappings = midi.get("mappings") or {}
-        if isinstance(mappings, dict):
-            settings.midi_mappings = {
-                str(name): _mapping(spec) for name, spec in mappings.items() if _mapping(spec)
-            }
+        devices = midi.get("devices")
+        if isinstance(devices, dict):
+            settings.midi_devices = {str(device): _mappings(saved) for device, saved in devices.items()}
+        elif midi.get("mappings"):
+            # Formato anterior: um único mapeamento, que passa a ser do aparelho salvo.
+            settings.set_mappings_for(settings.midi_port, _mappings(midi["mappings"]))
     try:
         volume = float(data.get("volume", settings.volume))
     except (TypeError, ValueError):
@@ -137,6 +164,13 @@ def _count_map(value: object) -> tuple[str, ...]:
     if any(token not in COUNT_TOKENS for token in tokens):
         return DEFAULT_COUNT_MAP_6_8
     return tokens
+
+
+def _mappings(value: object) -> dict[str, dict]:
+    if not isinstance(value, dict):
+        return {}
+    parsed = {str(name): _mapping(spec) for name, spec in value.items()}
+    return {name: spec for name, spec in parsed.items() if spec}
 
 
 def _mapping(spec: object) -> dict | None:

@@ -22,13 +22,14 @@ from click_guide.core.midi_controller import MidiController
 from click_guide.core.player import Player
 from click_guide.core.playlist_manager import PlaylistManager
 from click_guide.core.samples import SampleLibrary
-from click_guide.errors import AudioEngineError, PlayerError, PlaylistError
+from click_guide.errors import AudioEngineError, MidiError, PlayerError, PlaylistError
 from click_guide.logsetup import setup_logging, shutdown_logging
 from click_guide.models.music import default_music
 from click_guide.models.settings import SettingsError
 from click_guide.paths import data_path, ensure_runtime_dirs, resolve_stored_path
 from click_guide.screens import theme
 from click_guide.screens.shell import Shell
+from click_guide.screens.stage import StageBar
 from click_guide.screens.theme import apply_theme
 from click_guide.storage.repositories import load_settings, save_settings
 
@@ -48,7 +49,7 @@ class ClickGuideApp:
         self.player.volume = self.settings.volume
         self.player.on_volume = self._on_volume
         self.midi = MidiController(self._midi_command)
-        self.midi.set_mappings(self.settings.midi_mappings)
+        self.midi.set_mappings(self.settings.mappings_for(self.settings.midi_port))
         self.midi.note_volume(self.settings.volume)
         self.cpu = CpuSampler()
         self._notes: queue.Queue = queue.Queue()
@@ -68,15 +69,51 @@ class ClickGuideApp:
         self.shell = Shell(root, self)
         self.shell.pack(fill="both", expand=True)
         root.protocol("WM_DELETE_WINDOW", self.shutdown)
-        root.bind("<space>", self._space)
-        root.bind("<Left>", self._left)
-        root.bind("<Right>", self._right)
+        self.stage: StageBar | None = None
+        self.stage_active = False
+        self._was_zoomed = False
+        self.bind_shortcuts(root)
         logger.info("Interface pronta. Click Guide %s", __version__)
         if open_audio:
             root.after(80, self._startup_audio)
         else:
             self.reload_samples()
         root.after(100, self._poll)
+
+    def bind_shortcuts(self, window) -> None:
+        window.bind("<space>", self._space)
+        window.bind("<Left>", self._left)
+        window.bind("<Right>", self._right)
+        window.bind("<F11>", lambda _event: self.toggle_stage())
+
+    def toggle_stage(self) -> None:
+        if self.stage_active:
+            self.leave_stage()
+        else:
+            self.enter_stage()
+
+    def enter_stage(self) -> None:
+        """Troca a janela pela barra compacta. A reprodução não é interrompida."""
+        if self.stage_active:
+            return
+        if self.stage is None:
+            self.stage = StageBar(self)
+        self.stage_active = True
+        self._was_zoomed = self.root.state() == "zoomed"
+        self.stage.open()
+        self.root.withdraw()
+
+    def leave_stage(self) -> None:
+        if not self.stage_active:
+            return
+        self.stage_active = False
+        self.stage.withdraw()
+        self.root.deiconify()
+        if self._was_zoomed:
+            self.root.state("zoomed")
+        self.root.lift()
+        self.root.focus_force()
+        self.shell.poll()
 
     def note(self, text: str, dialog: bool = False) -> None:
         self._notes.put((text, dialog))
@@ -87,6 +124,25 @@ class ClickGuideApp:
         except OSError as exc:
             logger.error("Não foi possível salvar as configurações: %s", exc)
             self.note("Não foi possível gravar as configurações.")
+
+    def connect_midi(self, port: str) -> int:
+        """Conecta o aparelho e restaura o mapeamento dele. Devolve quantas funções há salvas."""
+        self.midi.disconnect()
+        self._store_learned_midi()
+        mappings = self.settings.mappings_for(port)
+        self.settings.midi_port = port
+        self.midi.set_mappings(mappings)
+        self.midi.connect(port)
+        self.save_settings()
+        return len(mappings)
+
+    def save_midi_mappings(self) -> None:
+        self.settings.set_mappings_for(self.settings.midi_port, self.midi.mappings())
+        self.save_settings()
+
+    def _store_learned_midi(self) -> None:
+        if self.midi.take_learned():
+            self.save_midi_mappings()
 
     def reload_samples(self) -> None:
         with self._load_lock:
@@ -132,6 +188,7 @@ class ClickGuideApp:
         try:
             self.player.stop()
             self.midi.disconnect()
+            self._store_learned_midi()
             self.engine.close()
             self.settings.volume = self.player.volume
             self.save_settings()
@@ -149,9 +206,12 @@ class ClickGuideApp:
         self._restore_session()
 
     def _restore_session(self) -> None:
-        if self.settings.midi_port:
+        if self.settings.midi_port or self.settings.midi_devices:
+            port = self.settings.pick_midi_port(self.midi.list_ports())
             try:
-                self.midi.connect(self.settings.midi_port)
+                if port is None:
+                    raise MidiError("nenhum aparelho conhecido está conectado.")
+                self.connect_midi(port)
             except Exception as exc:
                 logger.warning("MIDI não reconectou: %s", exc)
                 self.note("O controlador MIDI não foi encontrado. O áudio segue sem ele.")
@@ -219,10 +279,11 @@ class ClickGuideApp:
             self._drain_notes()
             self.player.poll()
             self.midi.poll_connection()
+            self._store_learned_midi()
             self._watch_audio()
             self._poll_tick += 1
             if self._poll_tick % 2 == 0:
-                self.shell.poll()
+                (self.stage if self.stage_active else self.shell).poll()
         except Exception:
             logger.exception("Falha ao atualizar a interface")
         self.root.after(100, self._poll)
@@ -235,7 +296,7 @@ class ClickGuideApp:
                 return
             self.status.set(text)
             if dialog:
-                messagebox.showwarning("Click Guide", text, parent=self.root)
+                messagebox.showwarning("Click Guide", text, parent=self.stage if self.stage_active else self.root)
 
     def _watch_audio(self) -> None:
         stats = self.engine.stats()

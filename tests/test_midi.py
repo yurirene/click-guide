@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
 
-from click_guide.core.midi_controller import SoftTakeover, _capture, _matches, _rising
+from click_guide.core.midi_controller import MidiController, SoftTakeover, _capture, _matches, _rising
 
 
 class SoftTakeoverTest(unittest.TestCase):
@@ -40,6 +41,50 @@ class SoftTakeoverTest(unittest.TestCase):
         self.assertFalse(_rising(state, press))
         self.assertFalse(_rising(state, release))
         self.assertTrue(_rising(state, press))
+
+
+def cc(channel: int, control: int, value: int):
+    return SimpleNamespace(type="control_change", channel=channel, control=control, value=value)
+
+
+class ButtonCommandTest(unittest.TestCase):
+    """Mensagens capturadas de um SMC-Mixer real via Bluetooth."""
+
+    def setUp(self):
+        self.commands: list[str] = []
+        self.midi = MidiController(lambda name, _value: self.commands.append(name))
+
+    def _map(self, **controls):
+        self.midi.set_mappings({
+            name: {"type": "control_change", "channel": channel, "number": number}
+            for name, (channel, number) in controls.items()
+        })
+
+    def _send(self, *messages):
+        for message in messages:
+            self.midi._handle(message)
+
+    def test_botao_que_envia_apenas_zero_aciona_a_cada_toque(self):
+        self._map(play=(3, 78), stop=(3, 79), next=(0, 81))
+        self._send(cc(3, 78, 0), cc(3, 79, 0), cc(3, 78, 0), cc(3, 78, 0), cc(0, 81, 0))
+        self.assertEqual(self.commands, ["play", "stop", "play", "play", "next"])
+
+    def test_botao_127_e_0_aciona_so_ao_apertar(self):
+        self._map(play=(2, 87))
+        self._send(cc(2, 87, 127), cc(2, 87, 0), cc(2, 87, 127), cc(2, 87, 0))
+        self.assertEqual(self.commands, ["play", "play"])
+
+    def test_soltar_depois_de_aprender_nao_aciona(self):
+        self.midi.start_learn("play")
+        self._send(cc(2, 87, 127), cc(2, 87, 0))
+        self.assertEqual(self.commands, [])
+        self._send(cc(2, 87, 127))
+        self.assertEqual(self.commands, ["play"])
+
+    def test_fader_chegando_a_zero_nao_e_toque(self):
+        self._map(stop=(2, 38))
+        self._send(*(cc(2, 38, value) for value in range(50, -1, -1)))
+        self.assertEqual(self.commands, [])
 
 
 if __name__ == "__main__":

@@ -26,9 +26,69 @@
     "buffer_ms": 150
   },
   "midi": {
-    "port": null,
-    "mappings": {}
+    "port": "FootCtrlPlus-bt 0",
+    "devices": {
+      "SMC-Mixer-bt": {
+        "volume": {
+          "type": "control_change",
+          "channel": 2,
+          "number": 38
+        },
+        "play": {
+          "type": "control_change",
+          "channel": 3,
+          "number": 78
+        },
+        "play_no_intro": {
+          "type": "control_change",
+          "channel": 3,
+          "number": 80
+        },
+        "stop": {
+          "type": "control_change",
+          "channel": 3,
+          "number": 79
+        },
+        "previous": {
+          "type": "control_change",
+          "channel": 3,
+          "number": 85
+        },
+        "next": {
+          "type": "control_change",
+          "channel": 3,
+          "number": 86
+        }
+      },
+      "FootCtrlPlus-bt": {
+        "play": {
+          "type": "control_change",
+          "channel": 0,
+          "number": 2
+        },
+        "play_no_intro": {
+          "type": "control_change",
+          "channel": 0,
+          "number": 3
+        },
+        "stop": {
+          "type": "control_change",
+          "channel": 0,
+          "number": 1
+        },
+        "next": {
+          "type": "control_change",
+          "channel": 0,
+          "number": 1
+        },
+        "previous": {
+          "type": "control_change",
+          "channel": 0,
+          "number": 0
+        }
+      }
+    }
   },
-  "volume": 0.85,
-  "last_playlist": "playlists/exemplo.json"
+  "volume": 1.0,
+  "last_playlist": "playlists/playlist.json"
 }

@@ -10,7 +10,9 @@ if not exist ".venv\Scripts\python.exe" (
 
 call .venv\Scripts\activate.bat
 python -m pip install -q -r requirements-dev.txt
+if errorlevel 1 exit /b 1
 pyinstaller --noconfirm click_guide.spec
+if errorlevel 1 exit /b 1
 
 set "TARGET=dist\ClickGuide"
 if not exist "%TARGET%" mkdir "%TARGET%"

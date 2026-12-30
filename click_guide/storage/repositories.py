@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from pathlib import Path
 
 from click_guide.errors import MusicConfigError, PlaylistError
@@ -12,6 +14,7 @@ from click_guide.paths import data_path
 from click_guide.storage.json_io import atomic_write_json, read_json
 
 SETTINGS_PATH = data_path("configuracoes", "audio_config.json")
+WINDOWS_RESERVED = {"con", "prn", "aux", "nul"} | {f"{port}{n}" for port in ("com", "lpt") for n in range(1, 10)}
 
 
 def load_music(path: str | Path) -> ParsedMusic:
@@ -23,6 +26,15 @@ def load_music(path: str | Path) -> ParsedMusic:
     except (OSError, ValueError) as exc:
         raise MusicConfigError(f"Não foi possível ler {source.name}.") from exc
     return parse_music_document(data)
+
+
+def music_file_name(name: str) -> str:
+    """Nome de arquivo sem acentos nem símbolos: "Noite de Paz" → "noite_de_paz.json"."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii").lower()
+    stem = re.sub(r"[^a-z0-9]+", "_", plain)[:80].strip("_") or "musica"
+    if stem in WINDOWS_RESERVED:
+        stem = f"musica_{stem}"
+    return f"{stem}.json"
 
 
 def save_music(path: str | Path, music: Music) -> None:
